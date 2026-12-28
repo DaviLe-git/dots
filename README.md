@@ -1,6 +1,6 @@
 # dots
 
-My personal Arch Linux configuration — Hyprland window manager scripted in Lua, with a custom Quickshell status bar and notification daemon written in QML. Tokyo Night palette, Iosevka Nerd Font, one config to rule the whole desktop.
+Personal Arch Linux configuration — Hyprland scripted in Lua, plus a **custom Quickshell status bar written in QML with a security focus**: VPN monitoring, tmux integration and quick network actions right on the bar. Tokyo Night palette, Iosevka Nerd Font, one theme for the entire desktop.
 
 ![OS](https://img.shields.io/badge/OS-Arch%20Linux-1793D1?style=flat-square)
 ![WM](https://img.shields.io/badge/WM-Hyprland-00BAF0?style=flat-square)
@@ -13,74 +13,70 @@ cd ~/dots && stow --target="$HOME/.config" hypr
 
 ## Highlights
 
-- **Hyprland in Lua.** The whole compositor config lives in `hyprland.lua` + small focused modules — real comments, loops and variables instead of a thousand-line config file.
-- **A bar written in QML.** Quickshell panels on every monitor: media on the left, clock and workspaces in the center, system pills on the right. Widgets are tiny single-purpose QML files you can rearrange or delete freely.
-- **Everything themed from one file.** `quickshell/Theme.qml` holds the Tokyo Night palette, font and spacing metrics — change one value and the whole bar follows.
-- **Notifications included.** A standalone Quickshell notification daemon with calendar popup and a built-in todo store.
-- **Laptop-ready.** Brightness, volume, battery, bluetooth and media keys bound out of the box — most of them work even while the screen is locked.
+- **Security-focused bar.** The network widget detects `tun`/`tap`/`wg`/`ppp` interfaces in addition to the VPN connection type via `nmcli` — clicking the VPN pill **copies the tunnel interface IP to the clipboard** (via `wl-copy`) with a confirmation notification. Off-VPN, the click toggles Wi-Fi radio.
+- **Tmux integration.** The tmux pill appears automatically whenever at least one session exists (`tmux list-sessions | wc -l`, refreshed every 10s) and opens `kitty -e tmux attach -t 0` on click.
+- **Hyprland in Lua.** Modular config with real comments, loops and variables — no thousand-line config file.
+- **A bar written in QML.** Three sections of independent widgets: every widget is a single-purpose `.qml` file you can rearrange or delete freely.
+- **One theme file.** `quickshell/Theme.qml` holds the palette, font and spacing metrics — change one value and the whole bar follows.
+- **Notifications as a separate process.** The daemon (`Notifications.qml`) runs as its own process via `qs -p`, so the bar can crash without taking notifications down (and vice-versa).
+- **Laptop-ready.** Brightness, volume, battery (critical alerts at 20%/10%), bluetooth and media — most keys work even while the screen is locked.
 
-## Screens
+## Screenshots
 
-<!-- Add a screenshot of the desktop + bar here -->
+> Previews rendered from the project's actual `Theme.qml` values.
 
-## Environment
-
-| Component | Choice |
+| Overview with VPN active | Normal Wi-Fi |
 | --- | --- |
-| OS | Arch Linux |
-| WM | Hyprland (Lua config) |
-| Shell | Zsh |
-| Terminal | Kitty |
-| Bar | Quickshell (`shell.qml`) |
-| Notifications | Quickshell (`Notifications.qml`) |
-| Launcher | Wofi |
-| Editor | Neovim / VSCodium |
-| Browser | Brave |
-| Wallpaper | Hyprpaper |
-| Lock screen | Hyprlock |
-| Font | Iosevka Nerd Font |
+| ![overview](readme-assets/bar-overview-vpn.png) | ![wifi](readme-assets/bar-wifi.png) |
 
-## Structure
+| VPN IP copied | Calendar + to-dos |
+| --- | --- |
+| ![vpn](readme-assets/vpn-ip-copied.png) | ![calendar](readme-assets/calendar-todos.png) |
 
-```
-dots/
-├── hypr/
-│   ├── hyprland.lua          # entrypoint — loads every module
-│   ├── hyprlock.conf         # lock screen
-│   ├── start-hyprpaper.sh    # restores the wallpaper at launch
-│   ├── modules/              # Hyprland config, one topic per file
-│   │   ├── monitors.lua      # outputs and workspaces
-│   │   ├── binds.lua         # every keybinding
-│   │   ├── autostart.lua     # apps launched with the session
-│   │   ├── env.lua           # Wayland / Qt environment variables
-│   │   ├── decorations.lua   # borders, blur, shadows, animations
-│   │   ├── layout.lua        # dwindle, master and scrolling layouts
-│   │   ├── input.lua         # keyboard, touchpad and sensitivity
-│   │   ├── misc.lua
-│   │   └── windowrules.lua   # rules for specific windows
-│   └── quickshell/           # QML bar + notification daemon
-│       ├── shell.qml         # top bar, one instance per monitor
-│       ├── Notifications.qml # standalone notification daemon
-│       ├── Theme.qml         # palette, font and metrics (singleton)
-│       ├── sections/         # LeftSection / CenterSection / RightSection
-│       ├── widgets/          # Clock, Workspaces, Cpu, Volume, Battery, …
-│       └── components/       # Pill, ClickablePill, CalendarPopup, …
-└── README.md
-```
+## Video
+
+<!-- Record a screencast (wf-recorder) of the bar in action: workspace switching,
+     connecting the VPN, clicking to copy the IP, hovering the volume pill
+     and the tmux pill appearing. Drop the file here as demo.mp4. -->
 
 ## The bar
 
-Three sections, composed from independent widgets:
+Three sections composed of independent widgets:
 
 | Section | Widgets |
 | --- | --- |
-| **Left** | `Media` — current track, playerctl-based |
-| **Center** | `Clock`, `Workspaces` — time + Hyprland workspaces |
+| **Left** | `Media` — current track via MPRIS |
+| **Center** | `Clock`, `Workspaces`, `StartupTodos` |
 | **Right** | `Tmux`, `Cpu`, `Volume`, `Battery`, `Bluetooth`, `Network`, `Config` |
 
-Rearranging the bar means moving one line in a section file. Adding a widget means dropping a new `.qml` in `widgets/` and referencing it in a section — Quickshell's `qmldir` files already register everything.
+### Network widget (VPN) — the heart of the bar
 
-The notification daemon is intentionally separate: autostart runs `qs -p ~/.config/hypr/quickshell/Notifications.qml` as its own process, so the bar can crash without taking notifications down (and vice-versa).
+```qml
+property bool isVpnActive:
+    _rawTypes.indexOf("vpn") !== -1 ||
+    _rawTypes.indexOf("tun") !== -1 ||
+    _rawTypes.indexOf("wireguard") !== -1 ||
+    _rawVpnIp !== ""
+```
+
+- Polled via `nmcli` and `ip -4 -o addr show` every 5s
+- **Click with VPN active** → copies the tunnel IP (`wl-copy`) + notification
+- **Click without VPN** → toggles the Wi-Fi radio
+- Icon and color follow the state: VPN (white), Wi-Fi (white), ethernet (blue), offline (muted)
+
+### Tmux widget
+
+- Counts sessions every 10s; the pill only shows when `sessionCount > 0`
+- One click opens `kitty -e tmux attach -t 0`
+
+### Interactive widgets
+
+- **Volume**: hover expands into an inline slider (`wpctl`); scrolling on the compact pill adjusts volume
+- **CPU**: click opens `htop`; polled every 3s via `top`
+- **Battery**: critical notifications at 20%/10% via `notify-send -u critical`
+- **Bluetooth**: click toggles power (`bluetoothctl`)
+- **Config**: hover reveals lock (`hyprlock`) and poweroff buttons
+- **Clock**: click opens a calendar popup with a built-in todo store (`TodoStore`)
 
 ## Keybindings
 
@@ -92,30 +88,22 @@ The notification daemon is intentionally separate: autostart runs `qs -p ~/.conf
 | --- | --- |
 | `SUPER + Return` | Open terminal (kitty) |
 | `SUPER + Q` | Close active window |
-| `SUPER + M` | Exit Hyprland (uses `hyprshutdown` when available) |
+| `SUPER + M` | Exit Hyprland |
 | `SUPER + L` | Lock screen (hyprlock) |
 | `SUPER + E` | File manager (dolphin) |
 | `SUPER + D` | App launcher (wofi) |
 | `SUPER + W` | Wallpaper picker |
 | `SUPER + F2` / `F3` | Brightness −10% / +10% |
 
-### Windows
+### Windows & workspaces
 
 | Key | Action |
 | --- | --- |
 | `SUPER + arrows` | Move focus |
 | `SUPER + CTRL + arrows` | Move window |
 | `SUPER + SHIFT + arrows` | Resize window (repeats while held) |
-| `SUPER + V` | Toggle floating |
-| `SUPER + P` | Toggle pseudo-tiling |
-| `SUPER + J` | Toggle split (dwindle) |
-| `SUPER + mouse drag` | Move / resize window with the mouse |
-
-### Workspaces
-
-| Key | Action |
-| --- | --- |
-| `SUPER + 1…0` | Switch to workspace (10 maps to `0`) |
+| `SUPER + V` / `P` / `J` | Toggle floating / pseudo-tile / split |
+| `SUPER + 1…0` | Switch to workspace |
 | `SUPER + CTRL + 1…0` | Move window to workspace |
 | `SUPER + S` | Toggle scratchpad workspace (`magic`) |
 | `SUPER + scroll` | Cycle through workspaces |
@@ -128,56 +116,53 @@ Work while the screen is locked.
 | --- | --- |
 | `XF86AudioRaise/LowerVolume` | Volume ±5% |
 | `XF86AudioMute` / `XF86AudioMicMute` | Mute output / input |
-| `XF86MonBrightnessUp/Down` | Screen brightness ±5% |
+| `XF86MonBrightnessUp/Down` | Brightness ±5% |
 | `XF86AudioPlay/Pause/Next/Prev` | Media control (playerctl) |
-| `SUPER + SHIFT + S` | Screenshot (flameshot, primary monitor) |
+| `SUPER + SHIFT + S` | Screenshot (flameshot) |
 
 ## Dependencies
 
 ```sh
-# Core
 sudo pacman -S hyprland kitty wofi dolphin zsh
-
-# Bar, notifications, lock and wallpaper
 sudo pacman -S quickshell hyprlock hyprpaper
-
-# Widget helpers used by binds and widgets
 sudo pacman -S brightnessctl wireplumber playerctl flameshot network-manager-applet
-
-# Font used by the bar theme
+sudo pacman -S tmux networkmanager wl-clipboard   # tmux + VPN widgets
 sudo pacman -S ttf-iosevka-nerd
 ```
 
 ## Installation
 
-Clone the repository:
-
 ```sh
 git clone https://github.com/DaviLe-git/dots.git ~/dots
-```
-
-Then pick one way to link the config:
-
-### Option A — GNU Stow (recommended)
-
-```sh
 cd ~/dots
-stow --target="$HOME/.config" hypr
+stow --target="$HOME/.config" hypr     # or: ln -s ~/dots/hypr ~/.config/hypr
 ```
 
-### Option B — Manual symlink
+Log out and back in (or restart Hyprland). The bar expects `qs` (Quickshell) in your `PATH` — autostart launches both the bar and the notification daemon from `modules/autostart.lua`.
 
-```sh
-ln -s ~/dots/hypr ~/.config/hypr
+## Structure
+
 ```
-
-Log out and back in (or restart Hyprland) for the session to pick everything up.
+dots/
+├── hypr/
+│   ├── hyprland.lua          # entrypoint
+│   ├── hyprlock.conf         # lock screen
+│   ├── modules/              # Hyprland in Lua, one topic per file
+│   └── quickshell/           # QML bar + notification daemon
+│       ├── shell.qml         # top bar, one instance per monitor
+│       ├── Notifications.qml # standalone daemon
+│       ├── Theme.qml         # palette, font and metrics (singleton)
+│       ├── sections/         # LeftSection / CenterSection / RightSection
+│       ├── widgets/          # Network, Tmux, Volume, Battery, …
+│       └── components/       # Pill, ClickablePill, CalendarPopup, …
+└── README.md
+```
 
 ## Notes
 
-- The bar expects `qs` (Quickshell) in your `PATH` — autostart launches both the bar and the notification daemon from `modules/autostart.lua`.
-- GTK/Qt theming is delegated to `qt6ct` via `env.lua`; set your palette there if you want toolkit apps to match the bar.
+- GTK/Qt theming is delegated to `qt6ct` via `env.lua`.
+- To retheme everything, edit only `Theme.qml`.
 
 ## License
 
-Do whatever you want with these files — they're dotfiles. Attribution appreciated, not required.
+These are dotfiles — do whatever you want with them. Attribution appreciated, not required.
